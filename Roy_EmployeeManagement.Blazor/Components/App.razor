@@ -1,0 +1,42 @@
+﻿@inject ApiService Api
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+
+    <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="Roy_EmployeeManagement.Blazor.styles.css" />
+
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <HeadOutlet />
+</head>
+
+<body>
+    <Routes @rendermode="InteractiveServer" />
+
+    <script src="_framework/blazor.server.js"></script>
+</body>
+
+</html>
+
+@code {
+    private bool _loaded = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _loaded = true;
+
+            // 🔐 AHORA sí se puede usar JS
+            await Api.LoadToken();
+
+            StateHasChanged(); // 🔥 refresca UI
+        }
+    }
+}

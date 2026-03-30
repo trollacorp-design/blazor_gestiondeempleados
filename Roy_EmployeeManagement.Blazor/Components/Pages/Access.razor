@@ -1,0 +1,70 @@
+@page "/login"
+@inject ApiService Api
+@inject NavigationManager Nav
+
+<h3>Login</h3>
+
+<div class="mb-2">
+    <input @bind="email" class="form-control" placeholder="Email" />
+</div>
+
+<div class="mb-2">
+    <input @bind="password" type="password" class="form-control" placeholder="Password" />
+</div>
+
+<div class="mb-2">
+    <button class="btn btn-primary" @onclick="Login">
+        Entrar
+    </button>
+</div>
+
+<p style="color:red">@msg</p>
+
+@code {
+    string email = "";
+    string password = "";
+    string msg = "";
+
+    async Task Login()
+    {
+        msg = "Intentando login...";
+
+        try
+        {
+            var res = await Api.PostAsync<LoginResponse>("api/auth/login", new
+            {
+                Email = email,
+                Password = password
+            });
+
+            if (res == null)
+            {
+                msg = "No autorizado (401) o error en la API";
+                return;
+            }
+
+            if (string.IsNullOrEmpty(res.token))
+            {
+                msg = "Token vacío (problema en backend)";
+                return;
+            }
+
+            await Api.SetToken(res.token!);
+
+            msg = "Login exitoso";
+
+            await Task.Delay(800);
+
+            Nav.NavigateTo("/empleados");
+        }
+        catch (Exception ex)
+        {
+            msg = "Error: " + ex.Message;
+        }
+    }
+
+    public class LoginResponse
+    {
+        public string? token { get; set; }
+    }
+}

@@ -1,0 +1,306 @@
+@page "/empleados"
+@inject ApiService Api
+
+<h3>Empleados</h3>
+
+<hr />
+
+@if (Api.TienePermiso("CrearEmpleado") || Api.TienePermiso("EditarEmpleado"))
+{
+    <h4>@(editando ? "Editar Empleado" : "Crear Empleado")</h4>
+
+    <div class="mb-2">
+        <input class="form-control" placeholder="Nombre" @bind="nuevo.Nombre" />
+    </div>
+
+    <div class="mb-2">
+        <input class="form-control" placeholder="Apellido" @bind="nuevo.Apellido" />
+    </div>
+
+    <div class="mb-2">
+        <label>Departamento</label>
+        <select class="form-control" @bind="nuevo.DepartamentoId">
+            <option value="0">-- Selecciona --</option>
+            @foreach (var d in departamentos)
+            {
+                <option value="@d.id">@d.nombre</option>
+            }
+        </select>
+    </div>
+
+    <div class="mb-2">
+        <label>Posición</label>
+        <select class="form-control" @bind="nuevo.PosicionId">
+            <option value="0">-- Selecciona --</option>
+            @foreach (var p in posiciones)
+            {
+                <option value="@p.id">@p.nombre</option>
+            }
+        </select>
+    </div>
+
+    <div class="mb-2">
+        <input class="form-control" type="number" placeholder="Sueldo" @bind="nuevo.Sueldo" />
+    </div>
+
+    @if (!editando && Api.TienePermiso("CrearEmpleado"))
+    {
+        <button class="btn btn-success" @onclick="CrearEmpleado">Crear</button>
+    }
+    else if (editando && Api.TienePermiso("EditarEmpleado"))
+    {
+        <button class="btn btn-warning" @onclick="ActualizarEmpleado">Actualizar</button>
+        <button class="btn btn-secondary ms-2" @onclick="CancelarEdicion">Cancelar</button>
+    }
+}
+else
+{
+    <p style="color:red">🚫 No tienes permisos para crear o editar empleados</p>
+}
+
+<p style="color:green">@msgOk</p>
+<p style="color:red">@msgError</p>
+
+<hr />
+
+<h4>Lista de Empleados</h4>
+
+@if (loading)
+{
+    <p>⏳ Cargando...</p>
+}
+else if (!string.IsNullOrEmpty(error))
+{
+    <p style="color:red">@error</p>
+}
+else if (empleados == null || empleados.Count == 0)
+{
+    <p>No hay empleados</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Apellido</th>
+                <th>Departamento</th>
+                <th>Posición</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in empleados)
+            {
+                <tr>
+                    <td>@e.nombre</td>
+                    <td>@e.apellido</td>
+                    <td>@e.departamento?.nombre</td>
+                    <td>@e.posicion?.nombre</td>
+                    <td>
+                        @if (Api.TienePermiso("EditarEmpleado"))
+                        {
+                            <button class="btn btn-sm btn-warning"
+                                    @onclick="() => EditarEmpleado(e)">
+                                Editar
+                            </button>
+                        }
+
+                        @if (Api.TienePermiso("EliminarEmpleado"))
+                        {
+                            <button class="btn btn-sm btn-danger ms-2"
+                                    @onclick="() => EliminarEmpleado(e.id)">
+                                Eliminar
+                            </button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    List<Empleado>? empleados;
+    List<Departamento> departamentos = new();
+    List<Posicion> posiciones = new();
+
+    bool loading = true;
+    string error = "";
+
+    string msgOk = "";
+    string msgError = "";
+
+    bool editando = false;
+    int empleadoEditandoId;
+
+    NuevoEmpleado nuevo = new();
+
+    bool tokenCargado = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !tokenCargado)
+        {
+            tokenCargado = true;
+
+            await Api.LoadToken(); 
+            await CargarTodo();
+
+            StateHasChanged(); 
+        }
+    }
+
+    async Task CargarTodo()
+    {
+        loading = true;
+        error = "";
+
+        try
+        {
+            var emp = await Api.GetAsync<List<Empleado>>("api/empleados");
+            var dep = await Api.GetAsync<List<Departamento>>("api/departamentos");
+            var pos = await Api.GetAsync<List<Posicion>>("api/posiciones");
+
+            if (emp == null || dep == null || pos == null)
+            {
+                error = " No autorizado ";
+                return;
+            }
+
+            empleados = emp;
+            departamentos = dep;
+            posiciones = pos;
+        }
+        catch (Exception ex)
+        {
+            error = " Error: " + ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    async Task CrearEmpleado()
+    {
+        msgOk = "";
+        msgError = "";
+
+        if (!Validar()) return;
+
+        var res = await Api.PostAsync<object>("api/empleados", nuevo);
+
+        if (res == null)
+        {
+            msgError = " Error creando";
+            return;
+        }
+
+        msgOk = " Creado correctamente";
+        nuevo = new();
+        await CargarTodo();
+    }
+
+    void EditarEmpleado(Empleado e)
+    {
+        editando = true;
+        empleadoEditandoId = e.id;
+
+        nuevo = new NuevoEmpleado
+        {
+            Nombre = e.nombre,
+            Apellido = e.apellido,
+            DepartamentoId = e.departamento?.id ?? 0,
+            PosicionId = e.posicion?.id ?? 0
+        };
+    }
+
+    async Task ActualizarEmpleado()
+    {
+        msgOk = "";
+        msgError = "";
+
+        if (!Validar()) return;
+
+        var ok = await Api.PutAsync($"api/empleados/{empleadoEditandoId}", nuevo);
+
+        if (!ok)
+        {
+            msgError = " Error actualizando";
+            return;
+        }
+
+        msgOk = " Actualizado";
+        CancelarEdicion();
+        await CargarTodo();
+    }
+
+    async Task EliminarEmpleado(int id)
+    {
+        var ok = await Api.DeleteAsync($"api/empleados/{id}");
+
+        if (!ok)
+        {
+            msgError = " Error eliminando";
+            return;
+        }
+
+        msgOk = " Eliminado";
+        await CargarTodo();
+    }
+
+    void CancelarEdicion()
+    {
+        editando = false;
+        nuevo = new NuevoEmpleado();
+    }
+
+    bool Validar()
+    {
+        if (string.IsNullOrWhiteSpace(nuevo.Nombre) ||
+            string.IsNullOrWhiteSpace(nuevo.Apellido))
+        {
+            msgError = " Nombre y Apellido obligatorios";
+            return false;
+        }
+
+        if (nuevo.DepartamentoId == 0 || nuevo.PosicionId == 0)
+        {
+            msgError = " Selecciona departamento y posición";
+            return false;
+        }
+
+        return true;
+    }
+
+    public class Empleado
+    {
+        public int id { get; set; }
+        public string? nombre { get; set; }
+        public string? apellido { get; set; }
+        public Departamento? departamento { get; set; }
+        public Posicion? posicion { get; set; }
+    }
+
+    public class Departamento
+    {
+        public int id { get; set; }
+        public string? nombre { get; set; }
+    }
+
+    public class Posicion
+    {
+        public int id { get; set; }
+        public string? nombre { get; set; }
+    }
+
+    public class NuevoEmpleado
+    {
+        public string? Nombre { get; set; }
+        public string? Apellido { get; set; }
+        public int DepartamentoId { get; set; }
+        public int PosicionId { get; set; }
+        public decimal Sueldo { get; set; }
+    }
+}
